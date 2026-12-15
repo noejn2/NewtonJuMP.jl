@@ -41,6 +41,10 @@
 # Options: "max_iter" (per Newton solve, default 60), "max_wall_time" (s, for the whole call), "continuation_steps" (default 1). Other options
 # are accepted and ignored.
 #
+# Linear solver, by environment variable: NJ_LU = umfpack (default) | mumps | pardiso. MUMPS_ORD sets the MUMPS
+# ordering (7 automatic, 2 AMF); PARDISO (Intel MKL, x86 only) uses MKL_NUM_THREADS cores. ALWAYS_LU = 1 refactors at
+# every step instead of trying GMRES first.
+#
 # Test: julia --project -e "using Pkg; Pkg.test()"
 #
 # Files: MOI_wrapper.jl (the Optimizer, what JuMP calls, repeat-solve detection), solve.jl (the model
@@ -52,9 +56,12 @@ using IterativeSolvers: gmres, niters
 const MOI = MathOptInterface
 const MOIU = MOI.Utilities
 
+include("mumpslu.jl")
+include("pardisolu.jl")
 include("MOI_wrapper.jl")
 include("solve.jl")
 include("iteration.jl")
 include("diagnostics.jl")
+
 
 end

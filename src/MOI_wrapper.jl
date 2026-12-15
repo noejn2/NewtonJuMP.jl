@@ -4,7 +4,7 @@ mutable struct Kept                         # what a solve builds from the equat
     eqs::Vector{MOI.ConstraintIndex}        # equation i of the system, to name it when the solve fails
     J::SparseMatrixCSC{Float64,Int}         # J[:, U]: the pattern stays, the values are written in place
     at::Vector{Int}                         # entry e of the evaluator's Jacobian is added to J.nzval[at[e]] (0: fixed column)
-    K::Union{Nothing,SparseArrays.UMFPACK.UmfpackLU{Float64,Int}}   # refactored by lu!, which reuses the symbolic analysis
+    K::Any   # refactored by lu!, which reuses the symbolic analysis
 end
 
 mutable struct Optimizer <: MOI.AbstractOptimizer

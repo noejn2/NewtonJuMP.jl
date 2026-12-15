@@ -37,7 +37,7 @@ function newton(o, t0, kept, vars, x, U, lo, hi, resid, jac)   # one Newton solv
     eqname(i) = (s = MOI.get(m, MOI.ConstraintName(), kept.eqs[i]); isempty(s) ? "equation $i" : s)
     maxit, wall = get(o.options, "max_iter", 60), get(o.options, "max_wall_time", Inf)
     it, res = 0, NaN
-    gmres_iteration_limit = 500
+    gmres_iteration_limit = parse(Int, get(ENV, "GMRES_LIMIT", "500"))
     refresh_lu = true
     preconditioner = nothing
     pending_update = nothing
@@ -48,7 +48,7 @@ function newton(o, t0, kept, vars, x, U, lo, hi, resid, jac)   # one Newton solv
     caps = Int[]                          # per iteration, the variable whose lower bound capped the step (0: none)
     out(status, raw) = (x[U] .= y; merge!(o.x, Dict(zip(vars, x))); (status, raw, it))
     why(r) = largest(r, caps, eqname, name)
-    singular(K) = dependent(K, kept.J, eqname, name)
+    singular(K) = dependent(isumf(K) ? K : lu(kept.J; check=false), kept.J, eqname, name)
 
     while true
         if !retry_with_lu
@@ -65,7 +65,7 @@ function newton(o, t0, kept, vars, x, U, lo, hi, resid, jac)   # one Newton solv
         time() - t0 > wall && return out(MOI.TIME_LIMIT, @sprintf("wall time reached, max|residual| %.1e", res) * why(r))
         J = jac(x)
         K = kept.K
-        attempted_gmres = !refresh_lu
+        attempted_gmres = !refresh_lu && get(ENV, "ALWAYS_LU", "0") == "0"
         used_gmres = false
         if attempted_gmres && !retry_with_lu
             if pending_update !== nothing
@@ -85,10 +85,10 @@ function newton(o, t0, kept, vars, x, U, lo, hi, resid, jac)   # one Newton solv
         if used_gmres
             dy = -z
         else
-            K = kept.K === nothing ? (kept.K = lu(J; check=false)) : lu!(kept.K, J; check=false)
+            K = kept.K === nothing ? (kept.K = newlu(J)) : relu!(kept.K, J)
             issuccess(K) || return out(MOI.NUMERICAL_ERROR, "singular Jacobian at iteration $it" * singular(K) * why(r))
             # Size UMFPACK's next initial allocation from the last factorization.
-            K.control[SparseArrays.UMFPACK.JL_UMFPACK_ALLOC_INIT] = -1.2 * K.info[SparseArrays.LibSuiteSparse.UMFPACK_VARIABLE_PEAK + 1]
+            isumf(K) && (K.control[SparseArrays.UMFPACK.JL_UMFPACK_ALLOC_INIT] = -1.2 * K.info[SparseArrays.LibSuiteSparse.UMFPACK_VARIABLE_PEAK + 1])
             dy = -(K \ r)
             preconditioner = BroydenPreconditioner(K)
             pending_update = nothing
