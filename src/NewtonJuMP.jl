@@ -63,5 +63,28 @@ include("solve.jl")
 include("iteration.jl")
 include("diagnostics.jl")
 
+# Compiled at install, so the first solve of a session does not pay for it: what JuMP calls, on a
+# two-equation model (log x = log y, x^2 + y = p), and a repeat solve with a new p. Compiled code
+# depends on types, not sizes: it serves a model of any size. The default linear solver only.
+using PrecompileTools: @setup_workload, @compile_workload
+@setup_workload begin
+    nl(h, a...) = MOI.ScalarNonlinearFunction(h, Any[a...])
+    @compile_workload begin
+        src = MOIU.UniversalFallback(MOIU.Model{Float64}())
+        x, y, p = MOI.add_variables(src, 3)
+        MOI.add_constraint(src, x, MOI.GreaterThan(0.0))
+        p_fix = MOI.add_constraint(src, p, MOI.EqualTo(3.0))
+        MOI.add_constraint(src, nl(:-, nl(:+, nl(:^, x, 2), y), p), MOI.EqualTo(0.0))
+        MOI.add_constraint(src, nl(:-, nl(:log, x), nl(:log, y)), MOI.EqualTo(0.0))
+        MOI.set.(src, MOI.VariablePrimalStart(), [x, y], [1.0, 2.0])
+        o = MOIU.CachingOptimizer(src, Optimizer())
+        MOI.set(o, MOI.Silent(), true)
+        MOI.optimize!(o)
+        MOI.get(o, MOI.TerminationStatus()); MOI.get(o, MOI.VariablePrimal(), [x, y])
+        MOI.set(o, MOI.ConstraintSet(), p_fix, MOI.EqualTo(6.0))
+        MOI.optimize!(o)
+        MOI.get(o, MOI.VariablePrimal(), x)
+    end
+end
 
 end
