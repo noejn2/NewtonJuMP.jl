@@ -41,8 +41,8 @@ LinearAlgebra.adjoint(F::PardisoLU) = PardisoAdj(F)
 struct PardisoAdj; F::PardisoLU; end
 Base.:\(A::PardisoAdj, b::AbstractVector) = _solve(A.F, Vector{Float64}(b), true)
 
-# which factorization: NJ_LU = umfpack (default) | mumps | pardiso
-newlu(J) = (w = get(ENV, "NJ_LU", "umfpack"); w == "mumps" ? mumps_lu(J) : w == "pardiso" ? pardiso_lu(J) : lu(J; check=false))
+# which factorization: NJ_LU = mumps (default) | umfpack | pardiso
+newlu(J) = (w = get(ENV, "NJ_LU", "mumps"); w == "mumps" ? mumps_lu(J) : w == "pardiso" ? pardiso_lu(J) : lu(J; check=false))
 relu!(K::MumpsLU, J) = mumps_lu!(K, J)
 relu!(K::PardisoLU, J) = pardiso_lu!(K, J)
 relu!(K, J) = lu!(K, J; check=false)

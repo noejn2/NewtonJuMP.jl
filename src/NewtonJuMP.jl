@@ -2,10 +2,11 @@
 # inequalities): a drop-in for Ipopt, Model(NewtonJuMP.Optimizer) or set_optimizer(model, NewtonJuMP.Optimizer).
 #
 # Residuals and the sparse Jacobian come from MOI's automatic differentiation.
-# The first step of a solve uses sparse LU; later steps use GMRES (reltol 1e-10, 500 inner
-# iterations), preconditioned by that LU with a Broyden update after each step. Reaching the
-# GMRES limit makes the next step a fresh LU; a step is redone with a fresh LU when GMRES gives a
-# direction that is not finite or no shortened step can be evaluated.
+# Every step is a fresh sparse LU (MUMPS, AMF ordering), which reuses the symbolic analysis.
+# With ALWAYS_LU = 0 (the default up to 0.2) only the first step uses LU; later steps use GMRES
+# (reltol 1e-10, 500 inner iterations), preconditioned by that LU with a Broyden update after each
+# step. Reaching the GMRES limit makes the next step a fresh LU; a step is redone with a fresh LU
+# when GMRES gives a direction that is not finite or no shortened step can be evaluated.
 #
 # A step that no lower bound caps is taken in full. A variable keeps at least 10% of its distance
 # to its lower bound in one step, and the other variables' steps are cut to at most 5 times the
@@ -41,9 +42,10 @@
 # Options: "max_iter" (per Newton solve, default 60), "max_wall_time" (s, for the whole call), "continuation_steps" (default 1). Other options
 # are accepted and ignored.
 #
-# Linear solver, by environment variable: NJ_LU = umfpack (default) | mumps | pardiso. MUMPS_ORD sets the MUMPS
-# ordering (7 automatic, 2 AMF); PARDISO (Intel MKL, x86 only) uses MKL_NUM_THREADS cores. ALWAYS_LU = 1 refactors at
-# every step instead of trying GMRES first.
+# Linear solver, by environment variable: NJ_LU = mumps (default) | umfpack | pardiso. MUMPS_ORD sets the MUMPS
+# ordering (2 AMF, the default; 7 automatic); PARDISO (Intel MKL, x86 only) uses MKL_NUM_THREADS cores. ALWAYS_LU = 1
+# (default) refactors at every step; 0 tries GMRES first. Measured on GTAP models up to 16 x 24, MUMPS with AMF and
+# a fresh LU every step beat UMFPACK with GMRES reuse by up to 6 times and zero-Hessian Ipopt in every case.
 #
 # Test: julia --project -e "using Pkg; Pkg.test()"
 #

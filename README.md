@@ -3,8 +3,8 @@
 Newton solver for square JuMP models (as many equations as free variables, no objective,
 no inequalities).
 
-Residuals and the sparse Jacobian come from automatic differentiation. The solver uses
-sparse LU and preconditioned GMRES for the Newton steps.
+Residuals and the sparse Jacobian come from automatic differentiation. Each Newton step is a
+sparse LU (MUMPS with AMF ordering).
 
 ## Affiliation
 
@@ -104,11 +104,25 @@ solve, the solver keeps the derivative evaluator, the Jacobian pattern and the s
 of the LU, so the next solve starts without set-up. Any other change to the model sets them up
 again.
 
-Within a solve, the first step uses LU. Later steps use GMRES, preconditioned by that LU with a
-Broyden update after each step. GMRES uses a relative tolerance of 1e-10 and a limit of 500 inner
-iterations; reaching the limit makes the next step a fresh LU. A step is also redone with a fresh
-LU, which reuses the symbolic analysis, when GMRES returns a direction that is not finite or no
-shortened step can be evaluated. The iteration log reports the time and the method of each step.
+Within a solve, every step is a fresh LU, which reuses the symbolic analysis. The iteration log
+reports the time and the method of each step.
+
+## Linear solver
+
+Set by environment variable before the solve:
+
+| Variable | Values |
+|---|---|
+| `NJ_LU` | `mumps` (default), `umfpack`, `pardiso` (Intel MKL, x86 only; `MKL_NUM_THREADS` sets the cores) |
+| `MUMPS_ORD` | MUMPS ordering: `2` AMF (default), `7` automatic |
+| `ALWAYS_LU` | `1` (default) a fresh LU every step; `0` the first step LU, later steps GMRES preconditioned by it |
+
+With `ALWAYS_LU=0`, GMRES uses a relative tolerance of 1e-10 and a limit of 500 inner iterations, with
+a Broyden update of the preconditioner after each step; reaching the limit makes the next step a
+fresh LU, and so does a GMRES direction that is not finite or a step that cannot be evaluated.
+`NJ_LU=umfpack ALWAYS_LU=0` is the behaviour of version 0.2. On GTAP models up to 16 regions by 24
+sectors, the default was up to 6 times faster than that, and faster than Ipopt with a zero Hessian
+in every case measured.
 
 ## Continuation
 

@@ -65,7 +65,7 @@ function newton(o, t0, kept, vars, x, U, lo, hi, resid, jac)   # one Newton solv
         time() - t0 > wall && return out(MOI.TIME_LIMIT, @sprintf("wall time reached, max|residual| %.1e", res) * why(r))
         J = jac(x)
         K = kept.K
-        attempted_gmres = !refresh_lu && get(ENV, "ALWAYS_LU", "0") == "0"
+        attempted_gmres = !refresh_lu && get(ENV, "ALWAYS_LU", "1") == "0"
         used_gmres = false
         if attempted_gmres && !retry_with_lu
             if pending_update !== nothing
