@@ -180,3 +180,24 @@ end
     set_time_limit_sec(model, nothing)
     @test time_limit_sec(model) === nothing
 end
+
+@testset "Condensing" begin
+    n = 300; J = NewtonJuMP.sprandn(n, n, 0.01) + 10 * NewtonJuMP.I; b = randn(n)
+    F = NewtonJuMP.condensed_lu(J)
+    @test 0 < length(F.ky) < n && F.fallbacks == 0                    # some unknowns eliminated, some kept
+    @test F \ b ≈ J \ b
+    J2 = copy(J); J2.nzval .*= 1 .+ rand(length(J2.nzval))            # the next step: same pattern, new numbers
+    @test NewtonJuMP.condense!(F, J2) \ b ≈ J2 \ b && F.fallbacks == 0
+    Z = copy(J); Z[2, :] = Z[1, :]                                    # an equation written twice: reported, not solved through
+    @test !NewtonJuMP.issuccess(NewtonJuMP.condensed_lu(Z))
+    sol = map(("0", "1")) do c
+        withenv("CONDENSE" => c) do
+            m = Model(NewtonJuMP.Optimizer); set_silent(m)
+            @variable(m, x[1:20] >= 0, start = 1); @variable(m, p); fix(p, 3.0)
+            @constraint(m, x[1]^2 + x[20] == p); @constraint(m, [i in 2:20], log(x[i]) == log(x[i-1]) + 0.01 * i)
+            optimize!(m); @test termination_status(m) == MOI.LOCALLY_SOLVED
+            value.(x)
+        end
+    end
+    @test sol[1] ≈ sol[2] rtol = 1e-10
+end

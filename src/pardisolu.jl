@@ -16,6 +16,7 @@ function _pardiso!(F::PardisoLU, phase, b=Float64[0], x=Float64[0])
     F.err = err[]; F
 end
 function pardiso_lu(J)
+    MKL_jll.is_available() || error("NJ_LU=pardiso needs Intel MKL, which is not available on this computer (MKL ships for x86_64 Linux and Windows). Use the default, NJ_LU=mumps.")
     T = sparse(transpose(SparseMatrixCSC(size(J)..., J.colptr, J.rowval, collect(1:nnz(J)))))
     ip = zeros(Int, 64)
     for (i, v) in ((1, 1), (2, parse(Int, get(ENV, "PARDISO_ORD", "2"))), (10, parse(Int, get(ENV, "PARDISO_EPS", "4"))), (11, 1), (13, 1), (18, -1), (19, -1), (21, 1)); ip[i] = v; end
@@ -41,9 +42,11 @@ LinearAlgebra.adjoint(F::PardisoLU) = PardisoAdj(F)
 struct PardisoAdj; F::PardisoLU; end
 Base.:\(A::PardisoAdj, b::AbstractVector) = _solve(A.F, Vector{Float64}(b), true)
 
-# which factorization: NJ_LU = mumps (default) | umfpack | pardiso
-newlu(J) = (w = get(ENV, "NJ_LU", "mumps"); w == "mumps" ? mumps_lu(J) : w == "pardiso" ? pardiso_lu(J) : lu(J; check=false))
+# which factorization: NJ_LU = mumps (default) | umfpack | pardiso; CONDENSE = 1 condenses first (condensedlu.jl)
+baselu(J) = (w = get(ENV, "NJ_LU", "mumps"); w == "mumps" ? mumps_lu(J) : w == "pardiso" ? pardiso_lu(J) : lu(J; check=false))
+newlu(J) = get(ENV, "CONDENSE", "0") == "1" ? condensed_lu(J) : baselu(J)
+relu!(K::CondensedLU, J) = condense!(K, J)
 relu!(K::MumpsLU, J) = mumps_lu!(K, J)
 relu!(K::PardisoLU, J) = pardiso_lu!(K, J)
 relu!(K, J) = lu!(K, J; check=false)
-isumf(K) = !(K isa Union{MumpsLU,PardisoLU})
+isumf(K) = !(K isa Union{MumpsLU,PardisoLU,CondensedLU})

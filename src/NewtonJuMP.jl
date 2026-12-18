@@ -46,11 +46,14 @@
 # ordering (2 AMF, the default; 7 automatic); PARDISO (Intel MKL, x86 only) uses MKL_NUM_THREADS cores. ALWAYS_LU = 1
 # (default) refactors at every step; 0 tries GMRES first. Measured on GTAP models up to 16 x 24, MUMPS with AMF and
 # a fresh LU every step beat UMFPACK with GMRES reuse by up to 6 times and zero-Hessian Ipopt in every case.
+# CONDENSE = 1 (default 0) eliminates most unknowns by substitution before each LU and factors only the rest
+# (condensedlu.jl); the Newton step is the same. It needs ALWAYS_LU = 1.
 #
 # Test: julia --project -e "using Pkg; Pkg.test()"
 #
 # Files: MOI_wrapper.jl (the Optimizer, what JuMP calls, repeat-solve detection), solve.jl (the model
-# read into a system, continuation), iteration.jl (one Newton solve), diagnostics.jl (why a solve failed).
+# read into a system, continuation), iteration.jl (one Newton solve), diagnostics.jl (why a solve failed),
+# mumpslu.jl, pardisolu.jl (the linear solvers), condensedlu.jl (condensing before the LU).
 module NewtonJuMP
 
 using MathOptInterface, SparseArrays, LinearAlgebra, Printf
@@ -59,6 +62,7 @@ const MOI = MathOptInterface
 const MOIU = MOI.Utilities
 
 include("mumpslu.jl")
+include("condensedlu.jl")
 include("pardisolu.jl")
 include("MOI_wrapper.jl")
 include("solve.jl")
@@ -67,7 +71,7 @@ include("diagnostics.jl")
 
 # Compiled at install, so the first solve of a session does not pay for it: what JuMP calls, on a
 # two-equation model (log x = log y, x^2 + y = p), and a repeat solve with a new p. Compiled code
-# depends on types, not sizes: it serves a model of any size. The default linear solver only.
+# depends on types, not sizes: it serves a model of any size. MUMPS, without and with condensing, and PARDISO likewise where MKL is available.
 using PrecompileTools: @setup_workload, @compile_workload
 @setup_workload begin
     nl(h, a...) = MOI.ScalarNonlinearFunction(h, Any[a...])
@@ -86,6 +90,16 @@ using PrecompileTools: @setup_workload, @compile_workload
         MOI.set(o, MOI.ConstraintSet(), p_fix, MOI.EqualTo(6.0))
         MOI.optimize!(o)
         MOI.get(o, MOI.VariablePrimal(), x)
+        withenv("CONDENSE" => "1") do
+            c = MOIU.CachingOptimizer(src, Optimizer()); MOI.set(c, MOI.Silent(), true); MOI.optimize!(c)
+        end
+        if MKL_jll.is_available()   # PARDISO only where MKL ships (x86_64 Linux and Windows); skipped elsewhere
+            for c in ("0", "1")
+                withenv("NJ_LU" => "pardiso", "CONDENSE" => c) do
+                    q = MOIU.CachingOptimizer(src, Optimizer()); MOI.set(q, MOI.Silent(), true); MOI.optimize!(q)
+                end
+            end
+        end
     end
 end
 
