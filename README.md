@@ -116,7 +116,7 @@ Set by environment variable before the solve:
 | `NJ_LU` | `mumps` (default), `umfpack`, `pardiso` (Intel MKL, x86 only; `MKL_NUM_THREADS` sets the cores) |
 | `MUMPS_ORD` | MUMPS ordering: `2` AMF (default), `7` automatic |
 | `ALWAYS_LU` | `1` (default) a fresh LU every step; `0` the first step LU, later steps GMRES preconditioned by it |
-| `CONDENSE` | `0` (default) the LU of the whole Jacobian; `1` condensing first (needs `ALWAYS_LU=1`) |
+| `CONDENSE` | `1` (default) condensing first; `0` the LU of the whole Jacobian (also what `ALWAYS_LU=0` uses) |
 
 With `ALWAYS_LU=0`, GMRES uses a relative tolerance of 1e-10 and a limit of 500 inner iterations, with
 a Broyden update of the preconditioner after each step; reaching the limit makes the next step a
@@ -125,7 +125,7 @@ fresh LU, and so does a GMRES direction that is not finite or a step that cannot
 sectors, the default was up to 6 times faster than that, and faster than Ipopt with a zero Hessian
 in every case measured.
 
-With `CONDENSE=1` (new in 0.4), most unknowns are eliminated by substitution before each LU, as GEMPACK
+With `CONDENSE=1` (new in 0.4, the default since 0.5), most unknowns are eliminated by substitution before each LU, as GEMPACK
 condenses a model, but on the numbers of each Newton step: an eliminated unknown is given by one
 equation, and only the system in the remaining unknowns is factored. The Newton step is the same as
 without it; a step that does not solve the full system to rounding is solved again with the full LU.

@@ -42,9 +42,10 @@ LinearAlgebra.adjoint(F::PardisoLU) = PardisoAdj(F)
 struct PardisoAdj; F::PardisoLU; end
 Base.:\(A::PardisoAdj, b::AbstractVector) = _solve(A.F, Vector{Float64}(b), true)
 
-# which factorization: NJ_LU = mumps (default) | umfpack | pardiso; CONDENSE = 1 condenses first (condensedlu.jl)
+# which factorization: NJ_LU = mumps (default) | umfpack | pardiso; condensing first (condensedlu.jl) unless CONDENSE = 0
+# or ALWAYS_LU = 0 (GMRES needs the LU of the whole Jacobian)
 baselu(J) = (w = get(ENV, "NJ_LU", "mumps"); w == "mumps" ? mumps_lu(J) : w == "pardiso" ? pardiso_lu(J) : lu(J; check=false))
-newlu(J) = get(ENV, "CONDENSE", "0") == "1" ? condensed_lu(J) : baselu(J)
+newlu(J) = get(ENV, "CONDENSE", "1") == "1" && get(ENV, "ALWAYS_LU", "1") == "1" ? condensed_lu(J) : baselu(J)
 relu!(K::CondensedLU, J) = condense!(K, J)
 relu!(K::MumpsLU, J) = mumps_lu!(K, J)
 relu!(K::PardisoLU, J) = pardiso_lu!(K, J)

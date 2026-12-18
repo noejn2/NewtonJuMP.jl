@@ -188,8 +188,14 @@ end
     @test F \ b ≈ J \ b
     J2 = copy(J); J2.nzval .*= 1 .+ rand(length(J2.nzval))            # the next step: same pattern, new numbers
     @test NewtonJuMP.condense!(F, J2) \ b ≈ J2 \ b && F.fallbacks == 0
-    Z = copy(J); Z[2, :] = Z[1, :]                                    # an equation written twice: reported, not solved through
-    @test !NewtonJuMP.issuccess(NewtonJuMP.condensed_lu(Z))
+    for c in ("0", "1")                                               # an equation written twice: reported, not solved through
+        withenv("CONDENSE" => c) do
+            m = Model(NewtonJuMP.Optimizer); set_silent(m)
+            @variable(m, x[1:20] >= 0, start = 1); @variable(m, p); fix(p, 3.0)
+            @constraint(m, [k in 1:2], x[1]^2 + x[20] == p); @constraint(m, [i in 2:19], log(x[i]) == log(x[i-1]) + 0.01 * i)
+            optimize!(m); @test termination_status(m) == MOI.NUMERICAL_ERROR
+        end
+    end
     sol = map(("0", "1")) do c
         withenv("CONDENSE" => c) do
             m = Model(NewtonJuMP.Optimizer); set_silent(m)

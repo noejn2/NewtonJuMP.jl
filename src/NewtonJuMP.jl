@@ -46,8 +46,8 @@
 # ordering (2 AMF, the default; 7 automatic); PARDISO (Intel MKL, x86 only) uses MKL_NUM_THREADS cores. ALWAYS_LU = 1
 # (default) refactors at every step; 0 tries GMRES first. Measured on GTAP models up to 16 x 24, MUMPS with AMF and
 # a fresh LU every step beat UMFPACK with GMRES reuse by up to 6 times and zero-Hessian Ipopt in every case.
-# CONDENSE = 1 (default 0) eliminates most unknowns by substitution before each LU and factors only the rest
-# (condensedlu.jl); the Newton step is the same. It needs ALWAYS_LU = 1.
+# CONDENSE = 1 (default since 0.5) eliminates most unknowns by substitution before each LU and factors only the rest
+# (condensedlu.jl); the Newton step is the same. CONDENSE = 0 factors the whole Jacobian, as does ALWAYS_LU = 0.
 #
 # Test: julia --project -e "using Pkg; Pkg.test()"
 #
@@ -90,7 +90,7 @@ using PrecompileTools: @setup_workload, @compile_workload
         MOI.set(o, MOI.ConstraintSet(), p_fix, MOI.EqualTo(6.0))
         MOI.optimize!(o)
         MOI.get(o, MOI.VariablePrimal(), x)
-        withenv("CONDENSE" => "1") do
+        withenv("CONDENSE" => "0") do
             c = MOIU.CachingOptimizer(src, Optimizer()); MOI.set(c, MOI.Silent(), true); MOI.optimize!(c)
         end
         if MKL_jll.is_available()   # PARDISO only where MKL ships (x86_64 Linux and Windows); skipped elsewhere
